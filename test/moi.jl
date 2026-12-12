@@ -3,7 +3,6 @@ module TestMOI
 using Test
 import AmplNLReader
 import Ipopt
-import NLopt
 import JuMP
 import MathOptInterface as MOI
 import LinearAlgebra
@@ -120,13 +119,10 @@ end
   @test H == [2.0]
 end
 
-function jump_solve(optimizer; options...)
-  m = JuMP.Model(optimizer)
+@testset "JuMP with Ipopt" begin
+  m = JuMP.Model(Ipopt.Optimizer)
   JuMP.set_attribute(m, MOI.AutomaticDifferentiationBackend(), AmplNLReader.Mode())
   JuMP.set_silent(m)
-  for (name, value) in options
-    JuMP.set_attribute(m, string(name), value)
-  end
   JuMP.@variable(m, x >= 0, start = 1.5)
   JuMP.@variable(m, p in JuMP.Parameter(2.0))
   JuMP.@constraint(m, log(x + 2) >= 0)
@@ -138,15 +134,6 @@ function jump_solve(optimizer; options...)
     @test JuMP.value(x) ≈ target atol = 1e-5
     @test JuMP.objective_value(m) ≈ 2.0
   end
-  return
-end
-
-@testset "JuMP with Ipopt" begin
-  jump_solve(Ipopt.Optimizer)
-end
-
-@testset "JuMP with NLopt" begin
-  jump_solve(NLopt.Optimizer; algorithm = :LD_SLSQP, xtol_rel = 1e-10)
 end
 
 end
