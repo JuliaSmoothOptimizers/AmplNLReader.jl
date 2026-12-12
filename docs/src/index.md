@@ -70,6 +70,24 @@ There is support for holding multiple models in memory simultaneously. This shou
 Check the [NLPModels
 API](https://JuliaSmoothOptimizers.github.io/NLPModels.jl/stable/api/) for details on the complete API.
 
+## Automatic differentiation in JuMP
+
+Set the optimizer's differentiation backend before adding variables. AmplNLReader uses the
+AMPL Solver Library for scalar nonlinear objectives and constraints expressed with operators
+supported by the NL file format.
+
+```julia
+using JuMP
+import AmplNLReader
+import Ipopt
+
+model = Model(Ipopt.Optimizer)
+set_attribute(model, MOI.AutomaticDifferentiationBackend(), AmplNLReader.Mode())
+@variable(model, x, start = 1.0)
+@objective(model, Min, exp(x) - 2x)
+optimize!(model)
+```
+
 ## Contents
 
 ```@contents
