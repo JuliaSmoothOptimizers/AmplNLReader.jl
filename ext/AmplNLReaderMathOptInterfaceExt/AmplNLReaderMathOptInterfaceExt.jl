@@ -18,7 +18,6 @@ function __init__()
   return
 end
 
-const NonlinearFunction = MOI.ScalarNonlinearFunction
 const ScalarSet = Union{
   MOI.EqualTo{Float64},
   MOI.LessThan{Float64},
@@ -29,7 +28,7 @@ const ScalarSet = Union{
 mutable struct Model <: MOI.ModelLike
   storage::MOI.Utilities.UniversalFallback{MOI.Utilities.Model{Float64}}
   # Typed constraint indices in evaluator row order.
-  indices::Vector{MOI.ConstraintIndex{NonlinearFunction}}
+  indices::Vector{MOI.ConstraintIndex{MOI.ScalarNonlinearFunction}}
   # ASL always evaluates the original objective, even when the solver changes sense.
   sense::MOI.OptimizationSense
 end
@@ -37,7 +36,7 @@ end
 function Model()
   return Model(
     MOI.Utilities.UniversalFallback(MOI.Utilities.Model{Float64}()),
-    MOI.ConstraintIndex{NonlinearFunction}[],
+    MOI.ConstraintIndex{MOI.ScalarNonlinearFunction}[],
     MOI.FEASIBILITY_SENSE,
   )
 end
@@ -60,19 +59,27 @@ function MOI.empty!(m::Model)
   return
 end
 
-MOI.supports(::Model, ::Union{MOI.ObjectiveFunction{NonlinearFunction}, MOI.ObjectiveSense}) = true
+MOI.supports(
+  ::Model,
+  ::Union{MOI.ObjectiveFunction{MOI.ScalarNonlinearFunction}, MOI.ObjectiveSense},
+) = true
 function MOI.set(m::Model, ::MOI.ObjectiveSense, sense::MOI.OptimizationSense)
   m.sense = sense
   return
 end
 MOI.get(m::Model, ::MOI.ObjectiveSense) = m.sense
 function MOI.get(m::Model, attr::MOI.ObjectiveFunctionType)
-  return MOI.get(m.storage, attr) == NonlinearFunction ? NonlinearFunction : nothing
+  F = MOI.get(m.storage, attr)
+  return F == MOI.ScalarNonlinearFunction ? F : nothing
 end
-function MOI.get(m::Model, attr::MOI.ObjectiveFunction{NonlinearFunction})
+function MOI.get(m::Model, attr::MOI.ObjectiveFunction{MOI.ScalarNonlinearFunction})
   return MOI.get(m.storage, attr)
 end
-function MOI.set(m::Model, attr::MOI.ObjectiveFunction{NonlinearFunction}, f::NonlinearFunction)
+function MOI.set(
+  m::Model,
+  attr::MOI.ObjectiveFunction{MOI.ScalarNonlinearFunction},
+  f::MOI.ScalarNonlinearFunction,
+)
   MOI.set(m.storage, MOI.ObjectiveSense(), MOI.MIN_SENSE)
   return MOI.set(m.storage, attr, f)
 end
@@ -89,19 +96,19 @@ function MOI.get(::Model, ::MOI.ListOfSupportedNonlinearOperators)
   )
 end
 
-MOI.supports_constraint(::Model, ::Type{NonlinearFunction}, ::Type{<:ScalarSet}) = true
+MOI.supports_constraint(::Model, ::Type{MOI.ScalarNonlinearFunction}, ::Type{<:ScalarSet}) = true
 
-function MOI.add_constraint(m::Model, f::NonlinearFunction, s::ScalarSet)
+function MOI.add_constraint(m::Model, f::MOI.ScalarNonlinearFunction, s::ScalarSet)
   ci = MOI.add_constraint(m.storage, f, s)
   push!(m.indices, ci)
   return typeof(ci)(length(m.indices))
 end
 
-function MOI.is_valid(m::Model, ci::MOI.ConstraintIndex{NonlinearFunction})
+function MOI.is_valid(m::Model, ci::MOI.ConstraintIndex{MOI.ScalarNonlinearFunction})
   return checkbounds(Bool, m.indices, ci.value) && m.indices[ci.value] isa typeof(ci)
 end
 
-function MOI.Utilities.rows(m::Model, ci::MOI.ConstraintIndex{NonlinearFunction})
+function MOI.Utilities.rows(m::Model, ci::MOI.ConstraintIndex{MOI.ScalarNonlinearFunction})
   MOI.throw_if_not_valid(m, ci)
   return ci.value
 end
@@ -109,7 +116,7 @@ end
 function MOI.get(
   m::Model,
   attr::Union{MOI.ConstraintFunction, MOI.ConstraintSet, MOI.ConstraintDualStart},
-  ci::MOI.ConstraintIndex{NonlinearFunction},
+  ci::MOI.ConstraintIndex{MOI.ScalarNonlinearFunction},
 )
   return MOI.get(m.storage, attr, m.indices[MOI.Utilities.rows(m, ci)])
 end
@@ -117,7 +124,7 @@ end
 function MOI.set(
   m::Model,
   attr::Union{MOI.ConstraintSet, MOI.ConstraintDualStart},
-  ci::MOI.ConstraintIndex{NonlinearFunction},
+  ci::MOI.ConstraintIndex{MOI.ScalarNonlinearFunction},
   value,
 )
   return MOI.set(m.storage, attr, m.indices[MOI.Utilities.rows(m, ci)], value)
@@ -125,13 +132,16 @@ end
 
 function MOI.get(
   m::Model,
-  attr::Union{MOI.ListOfConstraintTypesPresent, MOI.NumberOfConstraints{NonlinearFunction}},
+  attr::Union{
+    MOI.ListOfConstraintTypesPresent,
+    MOI.NumberOfConstraints{MOI.ScalarNonlinearFunction},
+  },
 )
   return MOI.get(m.storage, attr)
 end
 
-function MOI.get(m::Model, ::MOI.ListOfConstraintIndices{NonlinearFunction, S}) where {S}
-  CI = MOI.ConstraintIndex{NonlinearFunction, S}
+function MOI.get(m::Model, ::MOI.ListOfConstraintIndices{MOI.ScalarNonlinearFunction, S}) where {S}
+  CI = MOI.ConstraintIndex{MOI.ScalarNonlinearFunction, S}
   return [CI(i) for (i, ci) in enumerate(m.indices) if ci isa CI]
 end
 
@@ -144,8 +154,11 @@ function MOI.Utilities.constraint_bounds(m::Model)
   return bounds
 end
 
-MOI.supports(::Model, ::MOI.ConstraintDualStart, ::Type{<:MOI.ConstraintIndex{NonlinearFunction}}) =
-  true
+MOI.supports(
+  ::Model,
+  ::MOI.ConstraintDualStart,
+  ::Type{<:MOI.ConstraintIndex{MOI.ScalarNonlinearFunction}},
+) = true
 
 function MOI.Nonlinear.constraint_dual_starts(m::Model)
   return Union{Nothing, Float64}[
