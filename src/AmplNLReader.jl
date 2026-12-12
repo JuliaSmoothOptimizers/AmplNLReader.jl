@@ -14,4 +14,8 @@ include("ampl_meta.jl")
 include("ampl_model.jl")
 include("ampl_mpec_model.jl")
 include("ampl_utils.jl")
+
+# The MathOptInterface extension supplies the differentiation backend type.
+global Mode
+
 end  # Module AmplNLReader
