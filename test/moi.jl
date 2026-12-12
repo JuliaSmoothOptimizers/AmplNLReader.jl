@@ -99,9 +99,38 @@ end
   @test MOI.is_empty(model)
 end
 
+@testset "Rebuild after editing the nonlinear model" begin
+  mode = AmplNLReader.Mode()
+  model = MOI.Nonlinear.model(mode)
+  x = MOI.add_variable(model)
+  MOI.set(model, MOI.ObjectiveSense(), MOI.MIN_SENSE)
+  MOI.set(model, MOI.ObjectiveFunction{F}(), call(:^, x, 2))
+  c = MOI.add_constraint(model, call(:sin, x), MOI.GreaterThan(0.0))
+  MOI.set(model, MOI.ConstraintDualStart(), c, 0.75)
+  d = MOI.Nonlinear.Evaluator(model, mode)
+  MOI.initialize(d, [:Grad, :Jac])
+  @test MOI.eval_objective(d, [2.0]) == 4.0
+  MOI.set(model, MOI.ObjectiveSense(), MOI.MAX_SENSE)
+  @test MOI.eval_objective(d, [2.0]) == -4.0
+
+  y = MOI.add_variable(model)
+  MOI.set(model, MOI.ObjectiveFunction{F}(), call(:*, x, y))
+  MOI.add_constraint(model, call(:^, y, 2), MOI.Interval(0.0, 10.0))
+  d = MOI.Nonlinear.Evaluator(model, mode, [y, x])
+  MOI.initialize(d, [:Grad, :Jac])
+  @test MOI.eval_objective(d, [3.0, 2.0]) == -6.0
+  g = zeros(2)
+  MOI.eval_constraint(d, g, [3.0, 2.0])
+  @test g ≈ [sin(2.0), 9.0]
+  @test MOI.Nonlinear.constraint_dual_starts(model) == [0.75, nothing]
+end
+
 @testset "Quadratic objective and empty nonlinear block" begin
   mode = AmplNLReader.Mode()
   model = MOI.Nonlinear.model(mode)
+  MOI.Nonlinear.set_objective(model, nothing)
+  @test MOI.is_empty(model)
+  @test MOI.Utilities.constraint_bounds(model) isa MOI.Utilities.Hyperrectangle{Float64}
   empty_evaluator = MOI.Nonlinear.Evaluator(model, mode, MOI.VariableIndex[])
   @test_throws ArgumentError MOI.initialize(empty_evaluator, Symbol[])
   x = MOI.add_variable(model)

@@ -1,3 +1,15 @@
+# ModelWithQuad supplies the decision variables separately from the nonlinear functions.
+struct NLSource <: MOI.ModelLike
+  model::MOI.Utilities.Model{Float64}
+  variables::Vector{MOI.VariableIndex}
+end
+
+MOI.get(src::NLSource, ::MOI.ListOfVariableIndices) = src.variables
+MOI.get(src::NLSource, attr::MOI.AbstractModelAttribute) = MOI.get(src.model, attr)
+function MOI.get(src::NLSource, attr::MOI.AbstractConstraintAttribute, ci::MOI.ConstraintIndex)
+  return MOI.get(src.model, attr, ci)
+end
+
 mutable struct Evaluator <: MOI.AbstractNLPEvaluator
   model::Model
   variables::Vector{MOI.VariableIndex}
@@ -25,24 +37,13 @@ function MOI.initialize(d::Evaluator, features::Vector{Symbol})
       error("Unsupported feature: $feature")
     end
   end
-  src = MOI.Utilities.Model{Float64}()
-  x = MOI.add_variables(src, length(d.variables))
-  variables = Dict(zip(d.variables, x))
-  if d.model.objective !== nothing
-    f = MOI.Utilities.map_indices(variables, d.model.objective)
-    MOI.set(src, MOI.ObjectiveSense(), MOI.MIN_SENSE)
-    MOI.set(src, MOI.ObjectiveFunction{NonlinearFunction}(), f)
-  end
-  constraints = [
-    MOI.add_constraint(src, MOI.Utilities.map_indices(variables, f), s) for
-    (f, s) in d.model.constraints
-  ]
+  src = NLSource(d.model.storage.model, d.variables)
   nl = MOI.FileFormats.NL.Model()
   index_map = MOI.copy_to(nl, src)
   # copy_to maps variable indices, but the file groups columns by nonlinear use.
-  positions = Dict(index_map[v] => i for (i, v) in enumerate(x))
+  positions = Dict(index_map[v] => i for (i, v) in enumerate(d.variables))
   columns = [positions[v] for v in nl.order]
-  rows = invperm([index_map[ci].value for ci in constraints])
+  rows = invperm([index_map[ci].value for ci in d.model.indices])
   nlp = mktempdir() do directory
     path = joinpath(directory, "model.nl")
     MOI.write_to_file(nl, path)
